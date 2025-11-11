@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Torrent Malware Scanner</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .section h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+        }
+        
+        .upload-area {
+            border: 2px dashed #667eea;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: #f0f0ff;
+        }
+        
+        .upload-area input {
+            display: none;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: transform 0.2s;
+            margin-top: 10px;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .torrent-info {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+        
+        .torrent-info p {
+            margin: 8px 0;
+            color: #555;
+        }
+        
+        .progress-container {
+            margin-top: 20px;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .risk-meter {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+        }
+        
+        .risk-bar {
+            width: 100%;
+            height: 20px;
+            background: #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .risk-fill {
+            height: 100%;
+            transition: width 0.3s, background-color 0.3s;
+        }
+        
+        .risk-low { background: #4caf50; }
+        .risk-medium { background: #ff9800; }
+        .risk-high { background: #f44336; }
+        
+        .piece-list {
+            margin-top: 15px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .piece-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: white;
+            border-radius: 5px;
+            border-left: 4px solid #4caf50;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .piece-item.malicious {
+            border-left-color: #f44336;
+            background: #fff0f0;
+        }
+        
+        .piece-item.suspicious {
+            border-left-color: #ff9800;
+            background: #fff8f0;
+        }
+        
+        .verdict {
+            margin-top: 20px;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 1.3em;
+            font-weight: bold;
+        }
+        
+        .verdict.clean {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 2px solid #4caf50;
+        }
+        
+        .verdict.suspicious {
+            background: #fff3e0;
+            color: #e65100;
+            border: 2px solid #ff9800;
+        }
+        
+        .verdict.malicious {
+            background: #ffebee;
+            color: #c62828;
+            border: 2px solid #f44336;
+        }
+        
+        .quarantine-alert {
+            background: #ffebee;
+            border: 2px solid #f44336;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        
+        .quarantine-alert h3 {
+            color: #c62828;
+            margin-bottom: 10px;
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 15px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+        
+        .badge-clean { background: #4caf50; color: white; }
+        .badge-suspicious { background: #ff9800; color: white; }
+        .badge-malicious { background: #f44336; color: white; }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🛡️ Torrent Malware Scanner</h1>
+            <p>Real-time ML-powered malware detection for torrents</p>
+        </div>
+        
+        <div class="content">
+            <!-- Step 1: Upload Torrent -->
+            <div class="section">
+                <h2>📁 Step 1: Upload Torrent File</h2>
+                <div class="upload-area" onclick="document.getElementById('torrentFile').click()">
+                    <p>📎 Click to select .torrent file</p>
+                    <input type="file" id="torrentFile" accept=".torrent" onchange="uploadTorrent()">
+                </div>
+                <div id="uploadResult" class="hidden"></div>
+            </div>
+            
+            <!-- Step 2: Start Download -->
+            <div class="section">
+                <h2>🚀 Step 2: Start Malware-Scanned Download</h2>
+                <button id="startBtn" onclick="startDownload()" disabled>Start Download</button>
+                <p style="color: #888; margin-top: 10px; font-size: 0.9em;">Upload a torrent first</p>
+            </div>
+            
+            <!-- Progress Section -->
+            <div id="progressSection" class="section hidden">
+                <h2>⏳ Download Progress</h2>
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressBar">0%</div>
+                    </div>
+                </div>
+                
+                <div class="risk-meter">
+                    <h3>🔬 Risk Analysis</h3>
+                    <div class="risk-bar">
+                        <div class="risk-fill risk-low" id="riskBar" style="width: 0%"></div>
+                    </div>
+                    <p id="riskText" style="margin-top: 10px; font-weight: bold;">Risk: 0%</p>
+                </div>
+                
+                <div class="piece-list" id="pieceList"></div>
+            </div>
+            
+            <!-- Final Result -->
+            <div id="resultSection" class="hidden"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = window.location.origin;
+        const socket = io(API_URL);
+        
+        let torrentId = null;
+        let downloadId = null;
+        let maxRisk = 0;
+        
+        // Socket.IO connection
+        socket.on('connect', () => {
+            console.log('✅ Connected to WebSocket');
+        });
+        
+        socket.on('download_started', (data) => {
+            console.log('Download started:', data);
+            document.getElementById('progressSection').classList.remove('hidden');
+        });
+        
+        socket.on('piece_downloaded', (data) => {
+            console.log('Piece downloaded:', data);
+            
+            // Update progress
+            const progress = data.progress;
+            document.getElementById('progressBar').style.width = progress + '%';
+            document.getElementById('progressBar').textContent = Math.round(progress) + '%';
+            
+            // Update risk
+            const risk = data.scan_result.risk_score;
+            maxRisk = Math.max(maxRisk, risk);
+            
+            const riskBar = document.getElementById('riskBar');
+            riskBar.style.width = maxRisk + '%';
+            
+            if (maxRisk < 40) {
+                riskBar.className = 'risk-fill risk-low';
+            } else if (maxRisk < 70) {
+                riskBar.className = 'risk-fill risk-medium';
+            } else {
+                riskBar.className = 'risk-fill risk-high';
+            }
+            
+            document.getElementById('riskText').textContent = `Risk: ${maxRisk.toFixed(1)}%`;
+            
+            // Add piece to list
+            const pieceList = document.getElementById('pieceList');
+            const pieceDiv = document.createElement('div');
+            pieceDiv.className = 'piece-item';
+            
+            if (data.scan_result.verdict === 'MALICIOUS') {
+                pieceDiv.classList.add('malicious');
+            } else if (data.scan_result.verdict === 'SUSPICIOUS') {
+                pieceDiv.classList.add('suspicious');
+            }
+            
+            pieceDiv.innerHTML = `
+                <span>Piece ${data.piece_index}: ${data.scan_result.verdict}</span>
+                <span class="status-badge badge-${data.scan_result.verdict.toLowerCase()}">${data.scan_result.risk_score.toFixed(1)}%</span>
+            `;
+            
+            pieceList.appendChild(pieceDiv);
+        });
+        
+        socket.on('download_complete', (data) => {
+            console.log('Download complete:', data);
+            
+            const resultDiv = document.getElementById('resultSection');
+            resultDiv.classList.remove('hidden');
+            
+            if (data.quarantined) {
+                resultDiv.innerHTML = `
+                    <div class="quarantine-alert">
+                        <h3>🔒 THREAT DETECTED - FILE QUARANTINED</h3>
+                        <p><strong>Verdict:</strong> ${data.verdict}</p>
+                        <p><strong>Risk Score:</strong> ${data.max_risk_score.toFixed(1)}%</p>
+                        <p><strong>Malicious Pieces:</strong> ${data.malicious_pieces} / ${data.pieces_downloaded}</p>
+                        <p style="margin-top: 15px; color: #888;">The file has been moved to quarantine and cannot be accessed.</p>
+                    </div>
+                `;
+            } else {
+                const verdictClass = data.verdict.toLowerCase();
+                resultDiv.innerHTML = `
+                    <div class="verdict ${verdictClass}">
+                        ${data.verdict === 'CLEAN' ? '✅' : '⚠️'} ${data.verdict}
+                        <p style="font-size: 0.8em; margin-top: 10px;">Risk Score: ${data.max_risk_score.toFixed(1)}%</p>
+                        ${data.verdict === 'CLEAN' ? `<p style="font-size: 0.7em; margin-top: 10px;">File saved to: ${data.file_path}</p>` : ''}
+                    </div>
+                `;
+            }
+        });
+        
+        async function uploadTorrent() {
+            const file = document.getElementById('torrentFile').files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            try {
+                const response = await fetch(`${API_URL}/api/upload-torrent`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    torrentId = data.torrent.torrent_id;
+                    
+                    document.getElementById('uploadResult').innerHTML = `
+                        <div class="torrent-info">
+                            <h3>✅ Torrent Uploaded Successfully</h3>
+                            <p><strong>Name:</strong> ${data.torrent.name}</p>
+                            <p><strong>Size:</strong> ${(data.torrent.total_size / 1024 / 1024).toFixed(2)} MB</p>
+                            <p><strong>Pieces:</strong> ${data.torrent.total_pieces}</p>
+                        </div>
+                    `;
+                    
+                    document.getElementById('uploadResult').classList.remove('hidden');
+                    document.getElementById('startBtn').disabled = false;
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Upload failed: ' + error);
+            }
+        }
+        
+        async function startDownload() {
+            if (!torrentId) return;
+            
+            try {
+                const response = await fetch(`${API_URL}/api/start-download`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        torrent_id: torrentId,
+                        num_pieces: 5
+                    })
+                });
+                
+                const data = await response.json();
+                downloadId = data.download_id;
+                
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('startBtn').textContent = 'Download in progress...';
+                
+            } catch (error) {
+                alert('Download failed: ' + error);
+            }
+        }
+    </script>
+</body>
+</html>
